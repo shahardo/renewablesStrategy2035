@@ -12,7 +12,7 @@ server.js          Routes + computeStats() helper
 data/data.json     Single source of truth — edit data here, pages update automatically
 views/             EJS templates (no logic beyond loops and conditionals)
 public/            Static assets served by Express
-staticsite/        Original static HTML (reference only — not served by Express)
+staticsite/        GENERATED static HTML (by build.js) — deployed to GitHub Pages, not served by Express
 ```
 
 ## Data model
@@ -84,6 +84,13 @@ No template changes needed unless you want a new layout variant.
 - Dark mode is handled via `@media (prefers-color-scheme: dark)` CSS variable overrides.
 - Status colors are applied via compound classes: `.aitem.done`, `.atag.progress`, etc.
 - Per-initiative colors (icon backgrounds, timeline dots, progress fills) remain as inline styles since they vary per item.
+
+## Keeping `staticsite/` up to date
+
+`staticsite/` is generated output (`node build.js` renders `views/`, `data/data.json` and `public/dashboard-styles.css`).
+It is committed, so it goes stale unless regenerated.
+
+**After ANY change to `data/data.json`, `views/**`, `public/dashboard-styles.css`, `build.js`, or the `computeStats()` logic in `server.js`, run `npm run build` and include the regenerated `staticsite/` files in the same commit.** Never edit files in `staticsite/` by hand — they are overwritten.
 
 ## Running locally
 
