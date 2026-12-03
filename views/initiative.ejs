@@ -6,6 +6,7 @@
   <title><%- initiative.title %> — אנרגיות מתחדשות 2035</title>
   <link rel="stylesheet" href="/dashboard-styles.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+  <script src="/app-menu.js"></script>
 </head>
 <body>
 <%
@@ -24,10 +25,6 @@
   const { counts, breakdown } = initiative;
   const pending = counts.early + counts.none;
 %>
-
-<button class="sidebar-toggle" id="sidebarToggle" aria-label="פתח תפריט">
-  <i class="ti ti-menu-2"></i>
-</button>
 
 <div class="layout">
   <%- include('partials/sidebar') %>
@@ -125,18 +122,5 @@
   </main>
 </div>
 
-<script>
-  const toggle = document.getElementById('sidebarToggle');
-  const sidebar = document.getElementById('sidebar');
-  const overlay = document.getElementById('sidebarOverlay');
-  toggle.addEventListener('click', () => {
-    sidebar.classList.toggle('open');
-    overlay.classList.toggle('open');
-  });
-  overlay.addEventListener('click', () => {
-    sidebar.classList.remove('open');
-    overlay.classList.remove('open');
-  });
-</script>
 </body>
 </html>

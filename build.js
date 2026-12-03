@@ -16,6 +16,8 @@ const OUT   = path.join(__dirname, 'staticsite');
 function staticify(html) {
   return html
     .replace(/href="\/dashboard-styles\.css"/g, 'href="dashboard-styles.css"')
+    .replace(/src="\/(app-menu|excel-io)\.js"/g, 'src="$1.js"')
+    .replace(/data-source="\/api\/data"/g,      'data-source="data.json"')
     .replace(/href="\/initiative\/([^"]+)"/g,   (_, id) => `href="${id}.html"`)
     .replace(/href="\/"/g,                       'href="index.html"');
 }
@@ -51,6 +53,15 @@ async function build() {
     path.join(OUT, 'dashboard-styles.css')
   );
   console.log('✓ dashboard-styles.css');
+
+  // Client scripts (hamburger menu + Excel export) and the data the export reads.
+  // The static site has no server, so Excel *import* is not offered here (importMode is unset → 'off').
+  for (const f of ['app-menu.js', 'excel-io.js']) {
+    fs.copyFileSync(path.join(__dirname, 'public', f), path.join(OUT, f));
+    console.log(`✓ ${f}`);
+  }
+  fs.writeFileSync(path.join(OUT, 'data.json'), JSON.stringify(rawData, null, 2) + '\n', 'utf8');
+  console.log('✓ data.json');
 
   // Dashboard → index.html
   const initiatives = rawData.initiatives.map(i => ({ ...i, ...computeStats(i) }));

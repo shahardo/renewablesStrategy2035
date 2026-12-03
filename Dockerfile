@@ -10,6 +10,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 # App code: only what server.js needs at runtime.
 COPY server.js ./
+COPY lib ./lib
 COPY data ./data
 COPY views ./views
 COPY public ./public

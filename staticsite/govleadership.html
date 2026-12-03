@@ -6,19 +6,33 @@
   <title>הובלה ממשלתית — אנרגיות מתחדשות 2035</title>
   <link rel="stylesheet" href="dashboard-styles.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+  <script src="app-menu.js"></script>
 </head>
 <body>
 
 
-<button class="sidebar-toggle" id="sidebarToggle" aria-label="פתח תפריט">
-  <i class="ti ti-menu-2"></i>
-</button>
-
 <div class="layout">
-  <nav class="sidebar" id="sidebar">
+  
+<nav class="sidebar" id="sidebar" data-source="data.json" data-import="off">
   <div class="sidebar-brand">
-    <i class="ti ti-solar-panel" style="color:#639922"></i>
+    <button class="menu-btn" id="menuBtn" type="button" aria-label="תפריט" aria-haspopup="menu" aria-expanded="false" aria-controls="appMenu">
+      <i class="ti ti-menu-2" aria-hidden="true"></i>
+    </button>
+    <i class="ti ti-solar-panel" style="color:#639922" aria-hidden="true"></i>
     <span>אנרגיות 2035</span>
+
+    <div class="app-menu" id="appMenu" role="menu" hidden>
+      <button class="app-menu-item" id="menuTheme" type="button" role="menuitem">
+        <i class="ti ti-moon" id="menuThemeIcon" aria-hidden="true"></i>
+        <span id="menuThemeLabel">מצב כהה</span>
+      </button>
+      <div class="app-menu-sep" role="separator"></div>
+      <button class="app-menu-item" id="menuExport" type="button" role="menuitem">
+        <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+        <span>ייצוא לאקסל</span>
+      </button>
+      
+    </div>
   </div>
 
   <a href="index.html" class="sidebar-item">
@@ -123,6 +137,9 @@
   
 </nav>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
+<button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="פתח ניווט">
+  <i class="ti ti-layout-sidebar-right" aria-hidden="true"></i>
+</button>
 
 
   <main class="main-content">
@@ -418,18 +435,5 @@
   </main>
 </div>
 
-<script>
-  const toggle = document.getElementById('sidebarToggle');
-  const sidebar = document.getElementById('sidebar');
-  const overlay = document.getElementById('sidebarOverlay');
-  toggle.addEventListener('click', () => {
-    sidebar.classList.toggle('open');
-    overlay.classList.toggle('open');
-  });
-  overlay.addEventListener('click', () => {
-    sidebar.classList.remove('open');
-    overlay.classList.remove('open');
-  });
-</script>
 </body>
 </html>

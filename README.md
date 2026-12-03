@@ -27,13 +27,43 @@ Valid slugs: `dualuse` · `agrovoltaics` · `landsystems` · `gridnstorage` · `
 | `GET /api/dashboard` | Overview KPIs + capacity track data |
 | `GET /api/initiatives` | All 6 initiatives with computed stats |
 | `GET /api/initiatives/:slug` | Single initiative with computed stats |
+| `GET /api/data` | The full raw data document (what the Excel export reads) |
+| `POST /api/import` | Replace **all** data with a JSON document (what the Excel import sends). Validated; see below |
 
 Computed fields added at request time: `counts` (done/progress/early/none), `avgPct` (average policy completion %), `breakdown` (chart data for the policy breakdown bars).
+
+## Menu, Excel export & import
+
+The ☰ button next to the "אנרגיות 2035" title (top of the sidebar) opens a menu:
+
+- **Light / dark mode** — saved in `localStorage`, applied on every page.
+- **Export to Excel** — builds one `.xlsx` in the browser (ExcelJS, loaded from a CDN on first use) with every
+  piece of dashboard + thematic-page data: RTL sheets, banners, colour-coded statuses, dropdown validation and
+  live formulas. Works on the static GitHub Pages site too (it reads `data.json` there).
+- **Import from Excel** — parses the workbook in the browser, then `POST /api/import` **replaces all data**
+  and rewrites `data/data.json`. Bad cells are reported in Hebrew (sheet / row / column) before anything is sent.
+
+The sheet layout lives in one place, `public/excel-io.js` (column specs drive both writing and reading, so
+export → import is loss-less; this is covered by `tests/excel.test.js`). `lib/validateData.js` is the
+server-side gate for imports.
+
+Import is a write operation, so it is gated by environment:
+
+| Setting | Import |
+|---------|--------|
+| `IMPORT_TOKEN=<secret>` | enabled; the UI asks for the token (sent as `X-Import-Token`) |
+| no token, `NODE_ENV=production` (the Docker image / Cloud Run) | **disabled** — menu item hidden, endpoint returns 403 |
+| no token, anything else (local dev) | enabled, no token |
+
+The static site never offers import. On Cloud Run the container filesystem is read-only/ephemeral: an import
+there applies until the instance restarts (the UI warns). Commit imported data (`data/data.json`) to make it permanent.
 
 ## Project structure
 
 ```
 ├── server.js            Express app + routes
+├── lib/
+│   └── validateData.js  Validation of imported data
 ├── data/
 │   └── data.json        Single source of truth for all dashboard data
 ├── views/
@@ -41,7 +71,9 @@ Computed fields added at request time: `counts` (done/progress/early/none), `avg
 │   ├── initiative.ejs   Initiative detail template
 │   └── 404.ejs
 ├── public/
-│   └── dashboard-styles.css
+│   ├── dashboard-styles.css
+│   ├── app-menu.js      Theme, hamburger menu, Excel export/import UI (all pages)
+│   └── excel-io.js      data.json <-> Excel workbook (browser + Node)
 └── staticsite/          Original static HTML files (reference only)
 ```
 

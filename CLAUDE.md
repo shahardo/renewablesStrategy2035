@@ -64,6 +64,13 @@ Done milestones render with the initiative's `color`; future ones render as holl
 
 These are merged into the initiative object before passing to EJS. Templates access them as `initiative.counts`, `initiative.avgPct`, `initiative.breakdown`.
 
+## Menu, Excel export/import
+
+- The ☰ button lives in `views/partials/sidebar.ejs` (next to the brand title); behaviour is in `public/app-menu.js` (also applies the saved theme — it is loaded from `<head>` on every page, so new pages must include it).
+- `public/excel-io.js` maps `data.json` ⇄ workbook (one column spec per sheet drives both directions). **If you change the shape of `data.json`, update the specs there and `lib/validateData.js`**; `tests/excel.test.js` fails if export → import is no longer loss-less.
+- Import (`POST /api/import`) overwrites `data/data.json`; it is only enabled with `IMPORT_TOKEN`, or outside `NODE_ENV=production`. Tests must set `DATA_FILE` to a temp copy (see `tests/import.test.js`) — never import against the real file.
+- The static site gets `app-menu.js`, `excel-io.js` and `data.json` copied by `build.js` (export only; no import without a server).
+
 ## Adding a new initiative
 
 1. Add an entry to `data/data.json` → `initiatives` array following the shape above.
@@ -90,7 +97,7 @@ No template changes needed unless you want a new layout variant.
 `staticsite/` is generated output (`node build.js` renders `views/`, `data/data.json` and `public/dashboard-styles.css`).
 It is committed, so it goes stale unless regenerated.
 
-**After ANY change to `data/data.json`, `views/**`, `public/dashboard-styles.css`, `build.js`, or the `computeStats()` logic in `server.js`, run `npm run build` and include the regenerated `staticsite/` files in the same commit.** Never edit files in `staticsite/` by hand — they are overwritten.
+**After ANY change to `data/data.json`, `views/**`, `public/dashboard-styles.css`, `public/app-menu.js`, `public/excel-io.js`, `build.js`, or the `computeStats()` logic in `server.js`, run `npm run build` and include the regenerated `staticsite/` files in the same commit.** Never edit files in `staticsite/` by hand — they are overwritten.
 
 ## Running locally
 
