@@ -1,0 +1,14 @@
+node_modules
+npm-debug.log
+.git
+.github
+.vscode
+.claude
+.env
+tests
+staticsite
+build.js
+Dockerfile
+.dockerignore
+README.md
+CLAUDE.md
