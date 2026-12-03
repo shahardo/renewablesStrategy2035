@@ -1,6 +1,12 @@
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
-const data = require('./data/data.json');
+const crypto = require('crypto');
+const { validateData } = require('./lib/validateData');
+
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'data.json');
+// `data` is replaced wholesale when an Excel import succeeds (see POST /api/import).
+let data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -28,21 +34,35 @@ function computeStats(initiative) {
   return { counts, avgPct, breakdown };
 }
 
-// Sidebar items computed once at startup (data is static)
-const sidebarItems = data.initiatives.map(i => {
-  const { counts, avgPct } = computeStats(i);
-  return {
-    id:        i.id,
-    title:     i.title,
-    icon:      i.icon,
-    iconBg:    i.iconBg,
-    iconColor: i.iconColor,
-    color:     i.color,
-    avgPct,
-    done:      counts.done,
-    total:     i.actions.length,
-  };
-});
+// Sidebar items — recomputed whenever the data changes (startup + import)
+let sidebarItems = [];
+function buildSidebarItems() {
+  sidebarItems = data.initiatives.map(i => {
+    const { counts, avgPct } = computeStats(i);
+    return {
+      id:        i.id,
+      title:     i.title,
+      icon:      i.icon,
+      iconBg:    i.iconBg,
+      iconColor: i.iconColor,
+      color:     i.color,
+      avgPct,
+      done:      counts.done,
+      total:     i.actions.length,
+    };
+  });
+}
+buildSidebarItems();
+
+// Excel import is a write operation on the live data, so it is gated:
+//   IMPORT_TOKEN set       → 'token' (the client must send it in X-Import-Token)
+//   NODE_ENV=production    → 'off'   (e.g. public Cloud Run without a token)
+//   otherwise (local/dev)  → 'open'
+function getImportMode() {
+  if (process.env.IMPORT_TOKEN) return 'token';
+  return process.env.NODE_ENV === 'production' ? 'off' : 'open';
+}
+app.use((req, res, next) => { res.locals.importMode = getImportMode(); next(); });
 
 // ── Pages ─────────────────────────────────────────────────────────────────
 
@@ -69,6 +89,45 @@ app.get('/initiative/:slug', (req, res) => {
 });
 
 // ── REST API ──────────────────────────────────────────────────────────────
+
+// Raw data document (what Excel export reads, and what import replaces)
+app.get('/api/data', (req, res) => {
+  res.json(data);
+});
+
+function tokenMatches(given) {
+  const a = crypto.createHash('sha256').update(String(given || '')).digest();
+  const b = crypto.createHash('sha256').update(process.env.IMPORT_TOKEN).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+// Replace ALL data with a document produced by the Excel importer.
+app.post('/api/import', express.json({ limit: '2mb' }), (req, res) => {
+  const mode = getImportMode();
+  if (mode === 'off') return res.status(403).json({ error: 'ייבוא נתונים מושבת בשרת זה.' });
+  if (mode === 'token' && !tokenMatches(req.get('x-import-token'))) {
+    return res.status(401).json({ error: 'קוד הייבוא שגוי.' });
+  }
+
+  const errors = validateData(req.body);
+  if (errors.length) return res.status(400).json({ error: 'הנתונים בקובץ אינם תקינים.', errors });
+
+  const previous = data;
+  data = req.body;
+  buildSidebarItems();
+
+  let persisted = true;
+  try {
+    const tmp = `${DATA_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmp, DATA_FILE);
+  } catch (err) {
+    // e.g. read-only container filesystem — the import still applies until the process restarts
+    persisted = false;
+    console.error('Could not persist imported data:', err.message);
+  }
+  res.json({ ok: true, persisted, initiatives: data.initiatives.length, replaced: previous.initiatives.length });
+});
 
 app.get('/api/dashboard', (req, res) => {
   res.json(data.dashboard);
