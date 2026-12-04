@@ -6,7 +6,12 @@
      • node   : require('./public/excel-io')                    (used by the tests)
 
    ExcelIO.buildWorkbook(ExcelJS, data)  → ExcelJS workbook (pretty, RTL, human friendly)
-   ExcelIO.parseWorkbook(workbook)       → { data, errors }  (errors are Hebrew strings)
+   ExcelIO.parseWorkbook(workbook, existing)
+                                         → { data, errors }  (errors are Hebrew strings)
+
+   The workbook carries no ids, icons or colours: initiatives are identified by their
+   name, and those technical fields are taken from `existing` (the current data.json,
+   matched by name / label) or filled with defaults for brand-new rows.
 
    Every sheet is described once, by a column spec; the same spec drives
    both writing and reading, so export → import is loss-less.
@@ -19,6 +24,14 @@
 
   const HDR = 4;      // header row on every data sheet (rows 1-3: banner, description, spacer)
   const SPARE = 150;  // extra, pre-validated empty rows so people can add rows
+
+  // Defaults for initiatives / fills that do not exist in the current data (not carried by the workbook)
+  const DEFAULT_ICON = 'ti-bolt';
+  const DEFAULT_PALETTE = [   // [iconBg, iconColor, color]
+    ['#E6F1FB', '#185FA5', '#378ADD'], ['#EAF3DE', '#3B6D11', '#639922'], ['#FAEEDA', '#854F0B', '#BA7517'],
+    ['#EEEDFE', '#534AB7', '#7F77DD'], ['#FAECE7', '#993C1D', '#D85A30'], ['#FBEAF0', '#993556', '#D4537E'],
+  ];
+  const DEFAULT_FILLS = ['#378ADD', '#B5D4F4'];
 
   const C = {
     banner:   'FF173404',
@@ -73,7 +86,6 @@
     { key: 'value',    header: 'ערך מוצג',    width: 18, type: 'str' },
     { key: 'sub',      header: 'טקסט משנה',   width: 34, type: 'str', optional: true },
     { key: 'progress', header: 'התקדמות (%)', width: 14, type: 'int', min: 0, max: 100, optional: true },
-    { key: 'color',    header: 'צבע',          width: 12, type: 'color', optional: true },
   ];
 
   const trackBase = [
@@ -88,45 +100,37 @@
       cols.push(
         { key: 'l' + i, header: `מילוי ${i} — התחלה (%)`, width: 15, type: 'num', min: 0, max: 100, optional: true },
         { key: 'w' + i, header: `מילוי ${i} — רוחב (%)`,  width: 15, type: 'num', min: 0, max: 100, optional: true },
-        { key: 'c' + i, header: `מילוי ${i} — צבע`,        width: 14, type: 'color', optional: true },
       );
     }
     return cols;
   }
 
   const colsInitiatives = [
-    { key: 'id',        header: 'מזהה (id)',       width: 16, type: 'str' },
-    { key: 'title',     header: 'שם המהלך',        width: 26, type: 'str' },
+    { key: 'title',     header: 'שם המהלך',        width: 28, type: 'str' },
     { key: 'subtitle',  header: 'תת-כותרת',        width: 42, type: 'str' },
-    { key: 'icon',      header: 'אייקון (Tabler)', width: 18, type: 'str' },
-    { key: 'iconBg',    header: 'צבע רקע אייקון',  width: 16, type: 'color' },
-    { key: 'iconColor', header: 'צבע אייקון',      width: 14, type: 'color' },
-    { key: 'color',     header: 'צבע ראשי',        width: 14, type: 'color' },
     { key: 'type',      header: 'סוג',              width: 16, type: 'enum', list: TYPE },
     { key: 'gwCurrent', header: 'GW מותקן',        width: 12, type: 'num', min: 0, optional: true },
     { key: 'gwTarget',  header: 'GW יעד 2035',     width: 12, type: 'num', min: 0, optional: true },
   ];
   const computedInitiativeHeaders = ['צעדי מדיניות (מחושב)', 'הושלמו (מחושב)', 'התקדמות ממוצעת % (מחושב)'];
 
-  const idCol    = { key: 'initiative', header: 'מזהה מהלך', width: 16, type: 'ref' };
-  const nameCol  = { key: '_name',      header: 'שם המהלך (מחושב)', width: 24, type: 'lookup' };
+  const idCol    = { key: 'initiative', header: 'שם המהלך', width: 28, type: 'ref' };
 
   const colsDetailKpis = [
-    idCol, nameCol,
+    idCol,
     { key: 'label',    header: 'שם המדד',     width: 24, type: 'str' },
     { key: 'value',    header: 'ערך מוצג',    width: 16, type: 'str' },
     { key: 'sub',      header: 'טקסט משנה',   width: 34, type: 'str', optional: true },
     { key: 'progress', header: 'התקדמות (%)', width: 14, type: 'int', min: 0, max: 100, optional: true },
-    { key: 'color',    header: 'צבע',          width: 12, type: 'color', optional: true },
   ];
   const colsActions = [
-    idCol, nameCol,
+    idCol,
     { key: 'status', header: 'סטטוס',       width: 18, type: 'enum', list: STATUS },
     { key: 'title',  header: 'צעד מדיניות', width: 62, type: 'str' },
     { key: 'pct',    header: 'התקדמות (%)', width: 14, type: 'int', min: 0, max: 100 },
   ];
   const colsMilestones = [
-    idCol, nameCol,
+    idCol,
     { key: 'year',  header: 'שנה',     width: 10, type: 'int', min: 1900, max: 2200 },
     { key: 'state', header: 'מצב',     width: 14, type: 'enum', list: STATE },
     { key: 'label', header: 'אבן דרך', width: 52, type: 'str' },
@@ -301,7 +305,7 @@
         showErrorMessage: true, errorTitle: 'ערך לא תקין', error: 'בחרו ערך מהרשימה.',
       } : col.type === 'ref' && opts.refRange ? {
         type: 'list', allowBlank: true, formulae: [opts.refRange],
-        showErrorMessage: true, errorTitle: 'מהלך לא קיים', error: 'בחרו מזהה מהלך מגיליון "' + S.initiatives + '".',
+        showErrorMessage: true, errorTitle: 'מהלך לא קיים', error: 'בחרו מהלך מגיליון "' + S.initiatives + '".',
       } : col.type === 'int' ? {
         type: 'whole', operator: 'between', allowBlank: true, formulae: [col.min != null ? col.min : -1e9, col.max != null ? col.max : 1e9],
         showErrorMessage: true, errorTitle: 'ערך לא תקין', error: 'יש להזין מספר שלם' + (col.max != null ? ` בין ${col.min} ל-${col.max}` : '') + '.',
@@ -325,7 +329,7 @@
   }
 
   const initiativeColors = (data) => Object.fromEntries(
-    data.initiatives.map(i => [i.id, { bg: hexToArgb(i.iconBg) || C.band, fg: hexToArgb(i.iconColor) || C.text }]));
+    data.initiatives.map(i => [i.title, { bg: hexToArgb(i.iconBg) || C.band, fg: hexToArgb(i.iconColor) || C.text }]));
 
   function buildWorkbook(ExcelJS, data) {
     const wb = new ExcelJS.Workbook();
@@ -333,7 +337,6 @@
     wb.created = new Date();
     wb.title = 'לוח מעקב — אנרגיות מתחדשות 2035';
 
-    const titleOf = Object.fromEntries(data.initiatives.map(i => [i.id, i.title]));
     const colors  = initiativeColors(data);
     const nInit   = data.initiatives.length;
     const refRange = `${q(S.initiatives)}!$A$${HDR + 1}:$A$${HDR + nInit + SPARE}`;
@@ -341,7 +344,7 @@
     const sheetsInfo = [
       [S.kpis,        'המדדים בראש מסך "מבט כולל" — כרטיסי ה-KPI.'],
       [S.tracks,      'פסי ההתקדמות של מסלול הקיבולת ליעד 2035 (מסך "מבט כולל").'],
-      [S.initiatives, 'ששת מהלכי-העל: שם, צבעים, סוג ויעד GW. כל מהלך מקבל דף נושאי משלו.'],
+      [S.initiatives, 'מהלכי-העל: שם, תת-כותרת, סוג ויעד GW. כל מהלך מקבל דף נושאי משלו.'],
       [S.detailKpis,  'כרטיסי המדדים בראש הדף של כל מהלך.'],
       [S.actions,     'צעדי המדיניות של כל מהלך — סטטוס ואחוז התקדמות.'],
       [S.milestones,  'ציר אבני הדרך בדף של כל מהלך.'],
@@ -402,8 +405,8 @@
       line('עריכה', 'ערכו את התאים בגיליונות ושמרו. ניתן להעלות את הקובץ חזרה דרך תפריט ☰ ← "ייבוא מאקסל" — הנתונים בלוח יוחלפו בנתוני הקובץ.', { height: 36 });
       line('מבנה', 'אין לשנות את שמות הגיליונות ואת כותרות העמודות (שורה 4) — לפיהם הלוח מזהה את הנתונים. מותר להוסיף ולמחוק שורות.', { height: 36 });
       line('עמודות מחושבות', 'עמודות באפור-נטוי ("מחושב") הן נוסחאות לצפייה בלבד; הלוח מחשב אותן בעצמו והן אינן מיובאות.');
-      line('מהלך חדש', 'כדי להוסיף מהלך: הוסיפו שורה בגיליון "' + S.initiatives + '" ואחריה צעדים, מדדים ואבני דרך בגיליונות המתאימים עם אותו מזהה (id).', { height: 36 });
-      line('צבעים', 'צבעים נכתבים כקוד hex (למשל #378ADD). תצוגת הצבע בתא מתעדכנת רק בייצוא הבא.');
+      line('מהלך חדש', 'כדי להוסיף מהלך: הוסיפו שורה בגיליון "' + S.initiatives + '" ואחריה צעדים, מדדים ואבני דרך בגיליונות המתאימים עם אותו שם מהלך.', { height: 36 });
+      line('אייקונים וצבעים', 'האייקונים והצבעים אינם בקובץ — הם נשמרים בלוח לפי שם המהלך (או שם המדד), ומהלך חדש מקבל אייקון וצבעים אוטומטית.');
       r++;
 
       head('הגיליונות בקובץ');
@@ -426,7 +429,7 @@
     // 2 ── Dashboard KPIs ──────────────────────────────────────────────────────
     {
       const ws = newSheet(wb, S.kpis, 'FF639922', colsKpis.length, 'מדדי מפתח — מבט כולל',
-        'כרטיסי ה-KPI בראש מסך "מבט כולל". "התקדמות" וצבע אופציונליים — בלעדיהם הכרטיס מוצג בלי פס התקדמות.');
+        'כרטיסי ה-KPI בראש מסך "מבט כולל". "התקדמות" אופציונלית — בלעדיה הכרטיס מוצג בלי פס התקדמות. הצבעים נשמרים בלוח ואינם נערכים כאן.');
       writeTable(ws, colsKpis, data.dashboard.kpis);
     }
 
@@ -437,18 +440,18 @@
       const cols = trackBase.concat(trackFillCols(n));
       const rows = tracks.map(t => {
         const row = { label: t.label, capval: t.capval, target: t.target };
-        t.fills.forEach((f, i) => { row['l' + (i + 1)] = f.left; row['w' + (i + 1)] = f.width; row['c' + (i + 1)] = f.color; });
+        t.fills.forEach((f, i) => { row['l' + (i + 1)] = f.left; row['w' + (i + 1)] = f.width; });
         return row;
       });
       const ws = newSheet(wb, S.tracks, 'FFBA7517', cols.length, 'מסלולי קיבולת — יעד 26 GW ב-2035',
-        'כל מסלול הוא פס אחד. מילוי = קטע צבעוני בפס: "התחלה" ו"רוחב" באחוזים מרוחב הפס (0–100). "סימון יעד" — מיקום קו היעד. אפשר להשאיר מילויים ריקים.');
+        'כל מסלול הוא פס אחד. מילוי = קטע צבעוני בפס: צבעי המילוי נשמרים בלוח ואינם נערכים כאן. "התחלה" ו"רוחב" באחוזים מרוחב הפס (0–100). "סימון יעד" — מיקום קו היעד. אפשר להשאיר מילויים ריקים.');
       writeTable(ws, cols, rows);
     }
 
     // 4 ── Initiatives ─────────────────────────────────────────────────────────
     {
       const ws = newSheet(wb, S.initiatives, 'FF378ADD', colsInitiatives.length + 3, 'מהלכי-על',
-        'כל שורה היא מהלך-על ודף נושאי משלו. "מזהה" (אנגלית קטנה, ללא רווחים) הוא הכתובת של הדף וגם המפתח שבו הגיליונות האחרים מתייחסים למהלך. הסדר כאן הוא סדר התפריט. GW מותקן/יעד נדרשים רק בסוג "הספק (GW)".');
+        'כל שורה היא מהלך-על ודף נושאי משלו. "שם המהלך" הוא גם המפתח שבו הגיליונות האחרים מתייחסים למהלך — שם ייחודי; שינוי שם כאן מחייב לשנות אותו גם בשאר הגיליונות, ומהלך עם שם חדש ייחשב למהלך חדש (אייקון וצבעים נקבעים אוטומטית). הסדר כאן הוא סדר התפריט. GW מותקן/יעד נדרשים רק בסוג "הספק (GW)".');
       const aCol = (c) => `${q(S.actions)}!$${c}:$${c}`;
       const stat = (i) => {
         const done = i.actions.filter(a => a.status === 'done').length;
@@ -458,24 +461,20 @@
       writeTable(ws, colsInitiatives, data.initiatives, {
         computed: [
           { header: computedInitiativeHeaders[0], width: 16, formula: (r) => `COUNTIF(${aCol('A')},A${r})`,                     result: (i) => stat(i).total },
-          { header: computedInitiativeHeaders[1], width: 14, formula: (r) => `COUNTIFS(${aCol('A')},A${r},${aCol('C')},"${label(STATUS, 'done')}")`, result: (i) => stat(i).done },
-          { header: computedInitiativeHeaders[2], width: 20, formula: (r) => `IFERROR(ROUND(AVERAGEIF(${aCol('A')},A${r},${aCol('E')}),0),0)`,       result: (i) => stat(i).avg },
+          { header: computedInitiativeHeaders[1], width: 14, formula: (r) => `COUNTIFS(${aCol('A')},A${r},${aCol('B')},"${label(STATUS, 'done')}")`, result: (i) => stat(i).done },
+          { header: computedInitiativeHeaders[2], width: 20, formula: (r) => `IFERROR(ROUND(AVERAGEIF(${aCol('A')},A${r},${aCol('D')}),0),0)`,       result: (i) => stat(i).avg },
         ],
       });
     }
 
     // 5-7 ── Per-initiative sheets (flattened) ─────────────────────────────────
-    const flat = (key) => data.initiatives.flatMap(i => i[key].map(x => ({ ...x, initiative: i.id })));
+    const flat = (key) => data.initiatives.flatMap(i => i[key].map(x => ({ ...x, initiative: i.title })));
     const group = (row) => row.initiative;
-    const lookup = (r, row) => ({
-      formula: `IFERROR(VLOOKUP(A${r},${q(S.initiatives)}!$A:$B,2,FALSE),"")`,
-      result: titleOf[row.initiative] || '',
-    });
-    const common = { group, refRange, refColors: colors, lookup };
+    const common = { group, refRange, refColors: colors };
 
     {
       const ws = newSheet(wb, S.detailKpis, 'FF7F77DD', colsDetailKpis.length, 'מדדי מהלך',
-        'ארבעת הכרטיסים בראש הדף של כל מהלך. בחרו את המהלך ברשימה בעמודה הראשונה. סדר השורות הוא סדר הכרטיסים.');
+        'ארבעת הכרטיסים בראש הדף של כל מהלך. בחרו את המהלך (לפי שמו) ברשימה בעמודה הראשונה. סדר השורות הוא סדר הכרטיסים.');
       writeTable(ws, colsDetailKpis, flat('detailKpis'), common);
     }
     {
@@ -624,8 +623,17 @@
     return rows;
   }
 
-  function parseWorkbook(wb) {
+  function parseWorkbook(wb, existing) {
     const errors = [];
+    const old = existing || {};
+    const oldKpis   = (old.dashboard && old.dashboard.kpis) || [];
+    const oldTracks = (old.dashboard && old.dashboard.capacityTracks) || [];
+    const oldInits  = old.initiatives || [];
+    // Colour of the previous item with the same label, else the one at the same position
+    const keepColor = (list, label, idx) => {
+      const m = list.find(x => x.label === label) || list[idx];
+      return m && m.color ? m.color : undefined;
+    };
     const sheet = (name) => {
       const ws = wb.getWorksheet(name);
       if (!ws) errors.push(`חסר גיליון בשם "${name}".`);
@@ -648,8 +656,9 @@
     const dropEmpty = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
     // Dashboard KPIs
-    const kpis = table(S.kpis, colsKpis).map(r => dropEmpty({
-      label: r.label, value: r.value, sub: r.sub !== undefined ? r.sub : '', progress: r.progress, color: r.color,
+    const kpis = table(S.kpis, colsKpis).map((r, i) => dropEmpty({
+      label: r.label, value: r.value, sub: r.sub !== undefined ? r.sub : '', progress: r.progress,
+      color: keepColor(oldKpis, r.label, i),
     }));
 
     // Capacity tracks (variable number of fill groups)
@@ -663,16 +672,18 @@
         else {
           let n = 0;
           for (const h of Object.keys(hdr.map)) { const m = FILL_RE.exec(h); if (m) n = Math.max(n, Number(m[1])); }
-          for (const r of readRows(ws, trackBase.concat(trackFillCols(n)), hdr, errors)) {
+          for (const [ti, r] of readRows(ws, trackBase.concat(trackFillCols(n)), hdr, errors).entries()) {
+            const prev = oldTracks.find(t => t.label === r.label) || oldTracks[ti] || {};
             const fills = [];
             for (let i = 1; i <= n; i++) {
-              const l = r['l' + i], w = r['w' + i], c = r['c' + i];
-              if (l === undefined && w === undefined && c === undefined) continue;
-              if (l === undefined || w === undefined || c === undefined) {
-                errors.push(`גיליון "${S.tracks}", שורה ${r._row}: מילוי ${i} חלקי — יש למלא התחלה, רוחב וצבע (או להשאיר ריק).`);
+              const l = r['l' + i], w = r['w' + i];
+              if (l === undefined && w === undefined) continue;
+              if (l === undefined || w === undefined) {
+                errors.push(`גיליון "${S.tracks}", שורה ${r._row}: מילוי ${i} חלקי — יש למלא התחלה ורוחב (או להשאיר ריק).`);
                 continue;
               }
-              fills.push({ left: l, width: w, color: c });
+              const pf = (prev.fills || [])[fills.length];
+              fills.push({ left: l, width: w, color: pf ? pf.color : DEFAULT_FILLS[Math.min(fills.length, DEFAULT_FILLS.length - 1)] });
             }
             capacityTracks.push({ label: r.label, fills, target: r.target, capval: r.capval });
           }
@@ -681,19 +692,31 @@
     }
 
     // Initiatives
+    // Identified by name; id / icon / colours come from the current data (or defaults for a new initiative)
     const initiatives = [];
-    const byId = {};
+    const byId = {};     // keyed by initiative name, as written in the workbook
+    const usedIds = new Set(oldInits.map(i => i.id));
+    let fresh = 0;
     for (const r of table(S.initiatives, colsInitiatives)) {
-      if (r.id === undefined) continue;
-      if (byId[r.id]) { errors.push(`גיליון "${S.initiatives}", שורה ${r._row}: המזהה "${r.id}" מופיע יותר מפעם אחת.`); continue; }
-      const init = { id: r.id, title: r.title, subtitle: r.subtitle, icon: r.icon, iconBg: r.iconBg, iconColor: r.iconColor, color: r.color, type: r.type };
+      if (r.title === undefined) continue;
+      if (byId[r.title]) { errors.push(`גיליון "${S.initiatives}", שורה ${r._row}: השם "${r.title}" מופיע יותר מפעם אחת.`); continue; }
+      let prev = oldInits.find(i => i.title === r.title);
+      if (!prev) {
+        let id;
+        do { fresh++; id = 'initiative-' + fresh; } while (usedIds.has(id));
+        usedIds.add(id);
+        const [iconBg, iconColor, color] = DEFAULT_PALETTE[(initiatives.length) % DEFAULT_PALETTE.length];
+        prev = { id, icon: DEFAULT_ICON, iconBg, iconColor, color };
+      }
+      const init = { id: prev.id, title: r.title, subtitle: r.subtitle, icon: prev.icon, iconBg: prev.iconBg, iconColor: prev.iconColor, color: prev.color, type: r.type };
       if (r.type === 'gw') {
         if (r.gwCurrent === undefined || r.gwTarget === undefined) {
           errors.push(`גיליון "${S.initiatives}", שורה ${r._row}: מהלך מסוג "${label(TYPE, 'gw')}" דורש "GW מותקן" ו-"GW יעד 2035".`);
         } else { init.gwCurrent = r.gwCurrent; init.gwTarget = r.gwTarget; }
       }
       Object.assign(init, { detailKpis: [], actions: [], milestones: [] });
-      byId[r.id] = init;
+      init._prev = prev;
+      byId[r.title] = init;
       initiatives.push(init);
     }
 
@@ -702,14 +725,18 @@
         if (r.initiative === undefined) continue;
         const init = byId[r.initiative];
         if (!init) { errors.push(`גיליון "${name}", שורה ${r._row}: המהלך "${r.initiative}" לא מוגדר בגיליון "${S.initiatives}".`); continue; }
-        init[target].push(pick(r));
+        init[target].push(pick(r, init));
       }
     };
-    attach(S.detailKpis, colsDetailKpis, 'detailKpis', r => dropEmpty({ label: r.label, value: r.value, sub: r.sub !== undefined ? r.sub : '', progress: r.progress, color: r.color }));
+    attach(S.detailKpis, colsDetailKpis, 'detailKpis', (r, init) => dropEmpty({
+      label: r.label, value: r.value, sub: r.sub !== undefined ? r.sub : '', progress: r.progress,
+      color: keepColor(init._prev.detailKpis || [], r.label, init.detailKpis.length),
+    }));
     attach(S.actions, colsActions, 'actions', r => ({ status: r.status, title: r.title, pct: r.pct }));
     attach(S.milestones, colsMilestones, 'milestones', r => ({ year: r.year, state: r.state, label: r.label }));
     for (const i of initiatives) {
-      if (!i.actions.length) errors.push(`למהלך "${i.id}" אין אף צעד מדיניות בגיליון "${S.actions}".`);
+      delete i._prev;
+      if (!i.actions.length) errors.push(`למהלך "${i.title}" אין אף צעד מדיניות בגיליון "${S.actions}".`);
     }
 
     // Charts
