@@ -43,6 +43,11 @@ The ☰ button next to the "אנרגיות 2035" title (top of the sidebar) open
 - **Import from Excel** — parses the workbook in the browser, then `POST /api/import` **replaces all data**
   and rewrites `data/data.json`. Bad cells are reported in Hebrew (sheet / row / column) before anything is sent.
 
+The workbook has no id / icon / colour columns: initiatives are identified by their **name**, and on import the
+id, icon and colours are restored from the current data (matched by initiative name / KPI label). A brand-new
+initiative row gets a generated id (`initiative-N`), a default icon and a palette colour — edit `data/data.json`
+to change those. Renaming an initiative in Excel makes it a new one (new id/URL), so rename it in every sheet.
+
 The sheet layout lives in one place, `public/excel-io.js` (column specs drive both writing and reading, so
 export → import is loss-less; this is covered by `tests/excel.test.js`). `lib/validateData.js` is the
 server-side gate for imports.

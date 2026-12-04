@@ -169,7 +169,13 @@
           .catch(function () { throw { friendly: 'הקובץ אינו קובץ Excel תקין (xlsx) או שהוא פגום.' }; });
       })
       .then(function (wb) {
-        parsed = window.ExcelIO.parseWorkbook(wb);
+        // The workbook has no ids / icons / colours — they are restored from the current data
+        return fetch('/api/data', { cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error('טעינת הנתונים הקיימים נכשלה (' + r.status + ').'); return r.json(); })
+          .then(function (existing) { return { wb: wb, existing: existing }; });
+      })
+      .then(function (x) {
+        parsed = window.ExcelIO.parseWorkbook(x.wb, x.existing);
         if (parsed.errors.length) {
           return showError('לא ניתן לייבא את הקובץ',
             'נמצאו ' + parsed.errors.length + ' בעיות. תקנו אותן בקובץ ונסו שוב:', limited(parsed.errors, 12)).then(function () { return null; });

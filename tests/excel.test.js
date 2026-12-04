@@ -3,13 +3,13 @@ const IO = require('../public/excel-io');
 const { validateData } = require('../lib/validateData');
 const data = require('../data/data.json');
 
-async function roundTrip(mutate) {
+async function roundTrip(mutate, existing = data) {
   const wb = IO.buildWorkbook(ExcelJS, data);
   const buf = await wb.xlsx.writeBuffer();
   const loaded = new ExcelJS.Workbook();
   await loaded.xlsx.load(buf);
   if (mutate) mutate(loaded);
-  return IO.parseWorkbook(loaded);
+  return IO.parseWorkbook(loaded, existing);
 }
 
 describe('Excel export', () => {
@@ -41,8 +41,8 @@ describe('Excel export → import', () => {
   test('edits made in Excel come through (status label, percent, new KPI text)', async () => {
     const { data: out, errors } = await roundTrip(wb => {
       const a = wb.getWorksheet(IO.SHEETS.actions);
-      a.getCell(5, 3).value = 'טרם החל';
-      a.getCell(5, 5).value = 7;
+      a.getCell(5, 2).value = 'טרם החל';
+      a.getCell(5, 4).value = 7;
       wb.getWorksheet(IO.SHEETS.kpis).getCell(5, 2).value = '99 GW';
     });
     expect(errors).toEqual([]);
@@ -54,14 +54,16 @@ describe('Excel export → import', () => {
     const { data: out, errors } = await roundTrip(wb => {
       const init = wb.getWorksheet(IO.SHEETS.initiatives);
       const r = init.getRow(5 + data.initiatives.length);
-      ['newone', 'מהלך חדש', 'תת', 'ti-bolt', '#E6F1FB', '#185FA5', '#378ADD', 'תשתית מאפשרת'].forEach((v, i) => { r.getCell(i + 1).value = v; });
+      ['מהלך חדש', 'תת', 'תשתית מאפשרת'].forEach((v, i) => { r.getCell(i + 1).value = v; });
       const act = wb.getWorksheet(IO.SHEETS.actions);
       const total = data.initiatives.reduce((n, i) => n + i.actions.length, 0);
       const ar = act.getRow(5 + total);
-      ['newone', '', 'בביצוע', 'צעד ראשון', 50].forEach((v, i) => { ar.getCell(i + 1).value = v; });
+      ['מהלך חדש', 'בביצוע', 'צעד ראשון', 50].forEach((v, i) => { ar.getCell(i + 1).value = v; });
     });
     expect(errors).toEqual([]);
-    const added = out.initiatives.find(i => i.id === 'newone');
+    const added = out.initiatives.find(i => i.title === 'מהלך חדש');
+    expect(added.id).toMatch(/^initiative-\d+$/);
+    expect(added.icon).toBe('ti-bolt');
     expect(added.type).toBe('infra');
     expect(added.gwCurrent).toBeUndefined();
     expect(added.actions).toEqual([{ status: 'progress', title: 'צעד ראשון', pct: 50 }]);
@@ -71,8 +73,8 @@ describe('Excel export → import', () => {
   test('reports readable errors for bad cells', async () => {
     const { errors } = await roundTrip(wb => {
       const a = wb.getWorksheet(IO.SHEETS.actions);
-      a.getCell(5, 5).value = 'abc';
-      a.getCell(6, 3).value = 'לא קיים';
+      a.getCell(5, 4).value = 'abc';
+      a.getCell(6, 2).value = 'לא קיים';
       a.getCell(7, 1).value = 'ghost';
       wb.getWorksheet(IO.SHEETS.kpis).getCell(5, 4).value = 150;
     });
@@ -86,6 +88,32 @@ describe('Excel export → import', () => {
   test('reports a missing sheet', async () => {
     const { errors } = await roundTrip(wb => wb.removeWorksheet(wb.getWorksheet(IO.SHEETS.milestones).id));
     expect(errors).toEqual([`חסר גיליון בשם "${IO.SHEETS.milestones}".`]);
+  });
+});
+
+describe('Excel has no id / icon / colour columns', () => {
+  test('no sheet exposes them', () => {
+    const wb = IO.buildWorkbook(ExcelJS, data);
+    const banned = /צבע|אייקון|מזהה|\(id\)/;
+    for (const ws of wb.worksheets) {
+      if (ws.name === IO.SHEETS.readme || ws.name === IO.SHEETS.settings) continue;
+      const hdr = ws.getRow(4).values.filter(Boolean).map(String);
+      expect(hdr.filter(h => banned.test(h))).toEqual([]);
+    }
+  });
+
+  test('a renamed row is a new initiative; matched ones keep their id and colours', async () => {
+    const { data: out, errors } = await roundTrip(wb => {
+      wb.getWorksheet(IO.SHEETS.initiatives).getCell(5, 1).value = 'שם אחר';
+    });
+    expect(out.initiatives[1]).toEqual(data.initiatives[1]);
+    expect(out.initiatives[0].id).not.toBe(data.initiatives[0].id);
+    expect(errors.join('\n')).toMatch(/"מיצוי דו-שימוש" לא מוגדר/);
+  });
+
+  test('without existing data, defaults are used and the result is valid', async () => {
+    const { data: out } = await roundTrip(null, null);
+    expect(validateData(out)).toEqual([]);
   });
 });
 
